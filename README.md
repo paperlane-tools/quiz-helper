@@ -2,7 +2,6 @@
 
 一个运行在浏览器里的单文件 Tampermonkey 用户脚本。登录易智教云课堂后，脚本会读取整套题目，调用你配置的 AI 服务作答，并按站点要求的格式写回；同时提供资料自动浏览、单元评测、本地题库、日志和历史记录。
 
-<<<<<<< Updated upstream
 > 本 README 对应 **V2.0 合并修复版**：已合并 V1.6.9 的新增功能，并修复教学资料卡误显示“AI 自动作答”的问题。
 
 | 项目 | 说明 |
@@ -14,25 +13,21 @@
 | 项目 | 说明 |
 |---|---|
 | 当前版本 | **V2.0 Beta3**（`@version 2.0`，面板显示 `v2.0`） |
->>>>>>> Stashed changes
 | 脚本文件 | `csgmooc-helper.user-V2.0.js` |
 | 适用平台 | 易智教云课堂（`https://www.csgmooc.com/*`） |
 | 运行环境 | Chrome / Edge + Tampermonkey，或兼容的用户脚本管理器 |
 | 必要配置 | 任一家受支持的 AI 服务商及 API Key；本机模型可不填 Key |
-<<<<<<< Updated upstream
 | 功能基线 | 已合并 V1.6.9 新增功能 |
 | 上游参考 | [quiz-helper v1.6.7 发布页](https://github.com/paperlane-tools/quiz-helper/releases/tag/v1.6.7) · [上游项目](https://github.com/paperlane-tools/quiz-helper) |
 =======
 | 功能基线 | 包含 V1.6.9 新增能力及 V2.0 Beta3 任务修复 |
 | 上游参考 | [quiz-helper dev README](https://github.com/paperlane-tools/quiz-helper/blob/dev/README.md) · [上游项目](https://github.com/paperlane-tools/quiz-helper) |
->>>>>>> Stashed changes
 | 本地数据 | 题库优先使用 IndexedDB；兼容 Android SQLite 桥；不可用时回退到用户脚本存储 |
 
 ---
 
 ## V2.0 更新
 
-<<<<<<< Updated upstream
 本版将脚本元数据和面板显示版本统一为 **V2.0**，并在合并 V1.6.9 功能的基础上，参考 quiz-helper v1.6.7 的 README 与发布说明重新整理使用文档。
 
 ### 合并 V1.6.9 功能
@@ -116,7 +111,6 @@
 - 畸形的“单输入框多填空”题目仍按严格空数校验处理，可能被标记为格式不合法。
 - 个别题目答案格式异常时，当前实现可能中止整卷写入，建议使用预览并查看日志。
 - 当前验证以本地语法检查和模拟接口测试为主，尚未覆盖所有真实账号、课程和页面模板。
->>>>>>> Stashed changes
 
 ---
 
@@ -125,11 +119,9 @@
 - **整卷作答**：一次读取整套题目，分批交给 AI，按题型校验后写回站点。
 - **题型覆盖**：单选、多选、判断、填空、连线、问答 / 简答；图片题和数学公式题需要视觉模型。
 - **文字与图片题**：支持普通文字题、图片题和数学公式图片；可单独配置视觉模型。
-<<<<<<< Updated upstream
 =======
 - **作业任务**：支持 `ttype=1` 的选题状态读取、候选题匹配、作业判题和提交。
 - **讨论答疑**：支持 `ttype=3` 的题干与附件读取、AI 答复生成、预览和提交。
->>>>>>> Stashed changes
 - **多家 AI 服务商**：DeepSeek、OpenAI、Claude、Gemini、Kimi、智谱 GLM、通义千问、火山方舟、硅基流动、OpenRouter、本机 Ollama / LM Studio，以及自定义 OpenAI 兼容接口。
 - **模型检测**：读取当前 API Key 可用的模型列表，并可发送最小请求测试连通性。
 - **本地题库**：命中后直接作答，减少重复调用 AI；交卷后可根据官方判定自动学习。
@@ -382,7 +374,6 @@ API Key 无效、已过期或没有模型权限。重新填写 Key，并点击�
 - 题库未命中后 AI 回退测试通过，确认会发起 1 次 AI 请求。
 
 当前测试仅限本地静态检查和模拟接口环境，**尚未在真实登录课程数据环境中完成端到端验证**。实际平台页面、接口和题目模板可能随站点更新而变化，使用前请先在一套普通任务上小范围核对写入和交卷结果。
->>>>>>> Stashed changes
 
 ---
 
@@ -402,7 +393,6 @@ API Key 无效、已过期或没有模型权限。重新填写 Key，并点击�
 - AI 答案不保证正确，重要内容请人工核对。
 - 平台页面或接口更新后，脚本可能暂时失效，需要等待适配。
 - 常规整卷中视听、代码、排序等未支持题型会整套跳过；单元评测的支持范围以实际页面为准。
-<<<<<<< Updated upstream
 =======
 - 作业和讨论答复提交后通常不可撤销，请谨慎使用自动提交。
 >>>>>>> Stashed changes
@@ -413,7 +403,6 @@ API Key 无效、已过期或没有模型权限。重新填写 Key，并点击�
 
 ## 上游参考与许可证
 
-<<<<<<< Updated upstream
 本 README 根据 quiz-helper v1.6.7 发布页及其 README 结构重新整理，并结合本脚本 V1.6.9 功能合并和 V2.0 教学资料修复编写。上游文档与本脚本的实际行为可能不同，以当前脚本和实际页面测试为准。
 
 - 上游项目：<https://github.com/paperlane-tools/quiz-helper>
@@ -432,4 +421,3 @@ API Key 无效、已过期或没有模型权限。重新填写 Key，并点击�
 - 上游许可证：[GPL-3.0-only](https://github.com/paperlane-tools/quiz-helper/blob/main/LICENSE)
 
 如需二次分发或修改本脚本，请同时遵守上游项目的 GPL-3.0-only 许可证及 NOTICE 中的署名、修改标注和名称使用要求。
->>>>>>> Stashed changes
