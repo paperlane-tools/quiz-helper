@@ -1856,6 +1856,19 @@ const YZJ_VERSION = "2.0";
       .map((o) => String(o.letter || "").toUpperCase()).filter(Boolean);
   }
 
+  /** 题干里实际画出的空位标记数；部分旧题接口只返回一个 optionJson。 */
+  function visibleBlankCount(q) {
+    const text = String((q && q.desc) || "");
+    return (text.match(/_{2,}|＿{2,}|[（(]\s*[)）]/g) || []).length;
+  }
+
+  /** 站点只有一个输入框，但题干视觉上写了多个空（平台题目数据不一致）。 */
+  function isSingleInputMultiBlank(q) {
+    return Number(q && q.type) === Q_TYPE.BLANK
+      && (Number(q.blanks) || 1) === 1
+      && visibleBlankCount(q) > 1;
+  }
+
   /**
    * 按题型把模型输出归一化成能直接写进服务器的 answerStr（v1.4.0）：
    *   单选/判断 → 一个字母
@@ -1899,8 +1912,12 @@ const YZJ_VERSION = "2.0";
     if (type === Q_TYPE.BLANK) {
       const parts = s.split(BLANK_SEP).map((x) => x.trim());
       const n = Number(q.blanks) || 0;
-      if (n && parts.length !== n) throw new Error(`${tag}（填空）有 ${n} 个空，模型给了 ${parts.length} 段`);
       if (parts.some((x) => !x)) throw new Error(`${tag}（填空）存在空答案`);
+      if (n && parts.length !== n) {
+        // 题干有两个横线、但平台实际只给一个输入框：把多段合并成一个答案文本。
+        if (isSingleInputMultiBlank(q) && parts.length > 1) return parts.join("，");
+        throw new Error(`${tag}（填空）有 ${n} 个空，模型给了 ${parts.length} 段`);
+      }
       return parts.join(BLANK_SEP);
     }
     if (type === Q_TYPE.LINE) {
@@ -1940,6 +1957,10 @@ const YZJ_VERSION = "2.0";
       return "判断题：answer 是一个字母（以本题选项为准）";
     }
     if (type === Q_TYPE.BLANK) {
+      if (isSingleInputMultiBlank(q)) {
+        return "填空题：站点本题只有 1 个输入框。即使题干中看起来有多个空，也请把完整答案合并为一个答案文本，"
+          + `不要使用 ${BLANK_SEP}，不要拆成多段`;
+      }
       return `填空题（共 ${Number(q.blanks) || 1} 个空）：answer 是各空答案按顺序用 ${BLANK_SEP} 连接，`
         + `例如 LISTEN${BLANK_SEP}ESTABLISHED；只有一个空时直接写答案文本`;
     }
@@ -2676,16 +2697,24 @@ const YZJ_VERSION = "2.0";
       say(`题库全部命中（${questions.length} 题），这次不调用 AI`);
     }
 
-    // S6 + v1.4.0：文字版按题型校验并归一化（多选 ABD、填空 a#CSG#b）；不合法就整卷不写
+    // S6 + v1.4.0：文字版按题型校验并归一化（多选 ABD、填空 a#CSG#b）。
+    // 单题不合法只跳过该题，不能因为一道脏题把整卷的其他答案一起丢掉。
     if (typedOk) {
       const invalid = [];
       for (let i = 0; i < qs.length; i += 1) {
         const n = i + 1;
         if (!byNo[n]) continue;                    // 判不了的题先放一边
         try { byNo[n] = normalizeAnswer(qs[i], byNo[n], n); }
-        catch (e) { invalid.push(e.message); }
+        catch (e) {
+          invalid.push(e.message);
+          delete byNo[n];
+          if (!failedNos.includes(n)) failedNos.push(n);
+          logLine("warn", `${e.message}；本题留空，继续处理其他题目`);
+        }
       }
-      if (invalid.length) throw new Error(invalid.slice(0, 5).join("；"));
+      if (invalid.length) {
+        say(`⚠ 有 ${invalid.length} 题答案格式不合法，已留空这些题，继续写入其余题目`);
+      }
     } else {
       // 图片版：只认 A~J 的字母（多选就多个字母，最多 4 个，去重），挡住"unknown"这类噪声
       const invalid = [];
@@ -4764,12 +4793,57 @@ function askConfirm(title, html, yesLabel = "确认交卷") {
     button.disabled = !!disabled;
   }
 
+  /**
+   * 直接从当前 student-test 页面已经发出的资源请求还原任务上下文。
+   * student-test 的 URL 参数是加密的，但页面自己会请求：
+   *   getModuleStatusAndLastTime?tmid=...&sclassid=...
+   *   getquestionsum?tmid=...&scid=...
+   * 直接打开链接时也能用这两个请求识别当前试卷。
+   */
+  function taskContextFromPage() {
+    if (!onTestPage() || isHomeworkPage()) return null;
+    let tmid = "", sclassid = "", tcid = "", ttid = "";
+    let entries = [];
+    try { entries = performance.getEntriesByType("resource") || []; } catch { entries = []; }
+    for (const entry of entries) {
+      let url;
+      try { url = new URL(String(entry.name || ""), location.href); } catch { continue; }
+      if (/\/getModuleStatusAndLastTime$/i.test(url.pathname)) {
+        tmid ||= url.searchParams.get("tmid") || "";
+        sclassid ||= url.searchParams.get("sclassid") || "";
+        ttid ||= url.searchParams.get("ttid") || "";
+      } else if (/\/v2\/getquestionsum$/i.test(url.pathname)) {
+        tmid ||= url.searchParams.get("tmid") || "";
+        tcid ||= url.searchParams.get("scid") || "";
+      }
+    }
+    if (!tmid || !sclassid) return null;
+    return {
+      tmid, sclassid, tcid, ttid,
+      submitId: "",
+      homeworkid: "",
+      name: "当前测验",
+      title: "",
+      fromPage: true,
+    };
+  }
+
   function recentSavedTask() {
     const saved = GM_getValue("lastTask", null);
-    if (!saved || !saved.tmid) return null;
-    const at = Number(saved.at) || 0;
-    if (!at || Date.now() - at > 30 * 60 * 1000) return null;
-    return saved;
+    const validSaved = saved && saved.tmid && Number(saved.at)
+      && Date.now() - Number(saved.at) <= 30 * 60 * 1000 ? saved : null;
+    const fromPage = taskContextFromPage();
+    if (fromPage) {
+      const same = validSaved && String(validSaved.tmid) === String(fromPage.tmid);
+      return {
+        ...(same ? validSaved : {}),
+        ...fromPage,
+        name: (same && validSaved.name) || fromPage.name,
+        title: (same && validSaved.title) || fromPage.title,
+        at: Date.now(),
+      };
+    }
+    return validSaved;
   }
 
   /** 当前页上下文优先，缺失字段再用刚才点击任务卡留下的信息补齐。 */
@@ -4907,6 +4981,7 @@ function askConfirm(title, html, yesLabel = "确认交卷") {
       }
       setTaskAnswerButtonState("AI 识别中…", true);
       try {
+        if (saved.fromPage) GM_setValue("lastTask", { ...saved, at: Date.now() });
         await runForTask(saved, null);
       } finally {
         setTaskAnswerButtonState("任务答题", false);
