@@ -6,7 +6,7 @@
 
 | 项目 | 说明 |
 |---|---|
-| 当前版本 | **V2.0 Beta**（`@version 2.0`，面板显示 `v2.0`） |
+| 当前版本 | **V2.0 Beta 2**（`@version 2.0`，面板显示 `v2.0`） |
 | 脚本文件 | `csgmooc-helper.user-V2.0.js` |
 | 适用平台 | 易智教云课堂（`https://www.csgmooc.com/*`） |
 | 运行环境 | Chrome / Edge + Tampermonkey，或兼容的用户脚本管理器 |

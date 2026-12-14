@@ -1,0 +1,45 @@
+name: Publish V2 beta userscript
+
+on:
+  push:
+    tags:
+      - "v2.0-beta.*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Check single-file userscript
+        run: node --check csgmooc-helper.user-V2.0.js
+
+      - name: Package userscript
+        run: |
+          NAME="csgmooc-helper-${GITHUB_REF_NAME}.user.js"
+          cp csgmooc-helper.user-V2.0.js "${NAME}"
+          sha256sum "${NAME}" > "${NAME}.sha256"
+
+      - name: Publish beta pre-release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: 易智教助手 ${{ github.ref_name }}
+          prerelease: true
+          body: |
+            - 做题脚本已整合资料自动浏览，只需安装这一个脚本。
+            - 修复教学资料卡误显示“AI 自动作答”。
+            - 优化单空填空、异常题目处理和直接打开答题页。
+          files: |
+            csgmooc-helper-v2.0-beta.*.user.js
+            csgmooc-helper-v2.0-beta.*.user.js.sha256
