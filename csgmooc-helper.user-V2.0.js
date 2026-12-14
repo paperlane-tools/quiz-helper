@@ -23,6 +23,14 @@ const YZJ_VERSION = "2.0";
   /** 站点题型编号（取自站点自己的模板与 stud_add_test.min.js） */
   const Q_TYPE = { SINGLE: 0, MULTI: 1, JUDGE: 2, BLANK: 3, SUBJECTIVE: 4, CODE: 5, LINE: 6, SORT: 7 };
   const Q_TYPE_NAME = { 0: "单选", 1: "多选", 2: "判断", 3: "填空", 4: "主观/问答", 5: "视听/代码", 6: "连线", 7: "排序" };
+<<<<<<< Updated upstream
+=======
+  /** 教学任务卡片上的 ttype；3 是讨论答疑，不是测验。 */
+  const TEACHING_TASK_TYPE_NAME = {
+    0: "测验", 1: "作业", 2: "分组任务", 3: "讨论答疑",
+    4: "投票", 5: "无跳转任务", 7: "头脑风暴", 8: "资料",
+  };
+>>>>>>> Stashed changes
   /**
    * 支持作答的题型；其余一律整套跳过（不调 AI、不写、不交）。
    * v1.4.3 加连线(6)：站点口径是「左序号+右字母」用 # 连接，如 1A#2B#3C。
@@ -1867,6 +1875,7 @@ const YZJ_VERSION = "2.0";
       .map((o) => String(o.letter || "").toUpperCase()).filter(Boolean);
   }
 
+<<<<<<< Updated upstream
   /** 题干里实际画出的空位标记数；部分旧题接口只返回一个 optionJson。 */
   function visibleBlankCount(q) {
     const text = String((q && q.desc) || "");
@@ -1880,6 +1889,8 @@ const YZJ_VERSION = "2.0";
       && visibleBlankCount(q) > 1;
   }
 
+=======
+>>>>>>> Stashed changes
   /**
    * 按题型把模型输出归一化成能直接写进服务器的 answerStr（v1.4.0）：
    *   单选/判断 → 一个字母
@@ -1923,12 +1934,17 @@ const YZJ_VERSION = "2.0";
     if (type === Q_TYPE.BLANK) {
       const parts = s.split(BLANK_SEP).map((x) => x.trim());
       const n = Number(q.blanks) || 0;
+<<<<<<< Updated upstream
       if (parts.some((x) => !x)) throw new Error(`${tag}（填空）存在空答案`);
       if (n && parts.length !== n) {
         // 题干有两个横线、但平台实际只给一个输入框：把多段合并成一个答案文本。
         if (isSingleInputMultiBlank(q) && parts.length > 1) return parts.join("，");
         throw new Error(`${tag}（填空）有 ${n} 个空，模型给了 ${parts.length} 段`);
       }
+=======
+      if (n && parts.length !== n) throw new Error(`${tag}（填空）有 ${n} 个空，模型给了 ${parts.length} 段`);
+      if (parts.some((x) => !x)) throw new Error(`${tag}（填空）存在空答案`);
+>>>>>>> Stashed changes
       return parts.join(BLANK_SEP);
     }
     if (type === Q_TYPE.SUBJECTIVE) {
@@ -1967,6 +1983,13 @@ const YZJ_VERSION = "2.0";
   /** 每种题型该怎么写 answer（写进提示词，避免多选只回一个字母） */
   function typeInstruction(q) {
     const type = Number(q && q.type);
+<<<<<<< Updated upstream
+=======
+    if (q && q.discussion) {
+      return "讨论题：answer 是一段可直接发布的讨论答复，先直接回答问题，再作简要说明；"
+        + "控制在 80~450 字，最多 500 字；只写答复正文，不要「答案：」前缀、Markdown 或代码块";
+    }
+>>>>>>> Stashed changes
     if (type === Q_TYPE.MULTI) {
       return "多选题：answer 必须是**全部**正确选项的字母，按选项顺序直接相连，不要空格、逗号或其它符号，例如 ABD";
     }
@@ -1974,10 +1997,13 @@ const YZJ_VERSION = "2.0";
       return "判断题：answer 是一个字母（以本题选项为准）";
     }
     if (type === Q_TYPE.BLANK) {
+<<<<<<< Updated upstream
       if (isSingleInputMultiBlank(q)) {
         return "填空题：站点本题只有 1 个输入框。即使题干中看起来有多个空，也请把完整答案合并为一个答案文本，"
           + `不要使用 ${BLANK_SEP}，不要拆成多段`;
       }
+=======
+>>>>>>> Stashed changes
       return `填空题（共 ${Number(q.blanks) || 1} 个空）：answer 是各空答案按顺序用 ${BLANK_SEP} 连接，`
         + `例如 LISTEN${BLANK_SEP}ESTABLISHED；只有一个空时直接写答案文本`;
     }
@@ -2321,6 +2347,127 @@ const YZJ_VERSION = "2.0";
     };
   }
 
+<<<<<<< Updated upstream
+=======
+  /** 作业任务名与候选题标题的宽松比较：忽略空白和常见标点。 */
+  function normalizeHomeworkChoiceText(value) {
+    return stripHtml(String(value || ""))
+      .toLowerCase()
+      .replace(/[\s:：,，。.!！?？;；、()（）\[\]【】{}<>《》"“”'‘’`·_\-—]+/g, "")
+      .trim();
+  }
+
+  /**
+   * v2.0.6：历史课堂的作业任务（ttype=1）卡片本身没有 homeworkid。
+   * 站点会先查 showOrChooseHomework；未选题时再进入 showHomework 选题页。
+   * 这里复用同一流程：已选则直接补齐；只有一个候选则直接选；多个候选题
+   * 仅在任务名称能唯一匹配时自动选，避免替用户选错题。
+   */
+  async function resolveHomeworkContext(info) {
+    if (!info || String(info.taskType || "") !== "1" || info.homeworkid) return "";
+    const baseBody = { mId: String(info.tmid), refId: String(info.sclassid) };
+    try {
+      const qs = new URLSearchParams(baseBody);
+      const r = await api("student/taskmodule/showOrChooseHomework?" + qs.toString());
+      const code = Number(r && (r.errcode !== undefined ? r.errcode : r.code)) || 0;
+      if (code && code !== 200) {
+        const why = (r && (r.errmsg || r.message)) || "服务器未返回选题状态";
+        return `读取作业选题状态失败（${code} ${why}）`;
+      }
+      const data = (r && r.data) || {};
+      if (Number(data.flag) === 1 || data.flag === true) {
+        if (data.homeworkid === undefined || data.homeworkid === null || data.homeworkid === ""
+          || data.smid === undefined || data.smid === null || data.smid === "") {
+          return "服务器说作业已选题，但没有返回 homeworkid 或 submitId";
+        }
+        info.homeworkid = String(data.homeworkid);
+        info.submitId = String(data.smid);
+        info.homework = true;
+        try {
+          sessionStorage.setItem("hworkid", info.homeworkid);
+          sessionStorage.setItem("stusubmitid", info.submitId);
+        } catch { /* sessionStorage 不可用时不影响接口流程 */ }
+        logLine("info", `已补齐作业上下文：homeworkid=${info.homeworkid} submitId=${info.submitId}`);
+        return "";
+      }
+
+      const listResp = await api("student/taskmodule/showHomework?" + new URLSearchParams(baseBody).toString());
+      const listCode = Number(listResp && (listResp.errcode !== undefined ? listResp.errcode : listResp.code)) || 0;
+      if (listCode && listCode !== 200) {
+        const why = (listResp && (listResp.errmsg || listResp.message)) || "服务器未返回候选题";
+        return `读取作业候选题失败（${listCode} ${why}）`;
+      }
+      const candidates = Array.isArray(listResp && listResp.data && listResp.data.homeworkIds)
+        ? listResp.data.homeworkIds.filter((item) => item && item.id !== undefined && item.id !== null && item.id !== "")
+        : [];
+      if (!candidates.length) return "作业任务没有可选题目，请先在页面选择题目";
+
+      let selected = candidates.length === 1 ? candidates[0] : null;
+      if (!selected) {
+        const labels = [...new Set([info.name, info.title]
+          .map(normalizeHomeworkChoiceText)
+          .filter(Boolean))];
+        const exact = [];
+        const fuzzy = [];
+        for (const candidate of candidates) {
+          let detail = null;
+          try {
+            const detailResp = await api("student/taskmodule/showHomeworkById?"
+              + new URLSearchParams({ mId: String(info.tmid), homeworkId: String(candidate.id) }).toString());
+            const detailCode = Number(detailResp && (detailResp.errcode !== undefined ? detailResp.errcode : detailResp.code)) || 0;
+            if (!detailCode || detailCode === 200) detail = (detailResp && detailResp.data) || null;
+          } catch (e) {
+            logLine("warn", `读取候选题 ${candidate.id} 标题失败：${explainError(e)}`);
+          }
+          if (!detail) continue;
+          const title = normalizeHomeworkChoiceText(detail.title);
+          if (!title) continue;
+          if (labels.includes(title)) exact.push(candidate);
+          else if (labels.some((label) => title.includes(label) || label.includes(title))) fuzzy.push(candidate);
+        }
+        const matched = exact.length === 1 ? exact : (exact.length === 0 && fuzzy.length === 1 ? fuzzy : []);
+        if (matched.length === 1) selected = matched[0];
+      }
+      if (!selected) {
+        return `作业任务有 ${candidates.length} 道候选题，无法按任务名称唯一匹配，请先在页面选择题目`;
+      }
+
+      const chooseResp = await api("student/taskmodule/chooseHomework", {
+        method: "POST", form: true,
+        body: {
+          mId: String(info.tmid),
+          refId: String(info.sclassid),
+          homeworkId: String(selected.id),
+          isMulti: selected.cmSelect === undefined || selected.cmSelect === null ? "" : String(selected.cmSelect),
+        },
+      });
+      const chooseCode = Number(chooseResp && (chooseResp.errcode !== undefined ? chooseResp.errcode : chooseResp.code)) || 0;
+      if (chooseCode && chooseCode !== 200) {
+        const why = (chooseResp && (chooseResp.errmsg || chooseResp.message)) || "服务器未确认选题";
+        return `选择作业题目失败（${chooseCode} ${why}）`;
+      }
+      const chosenData = chooseResp && chooseResp.data;
+      const smid = chosenData && typeof chosenData === "object"
+        ? (chosenData.smid !== undefined ? chosenData.smid : chosenData.submitId)
+        : chosenData;
+      if (smid === undefined || smid === null || smid === "") {
+        return "已选择作业题目，但服务器没有返回 submitId";
+      }
+      info.homeworkid = String(selected.id);
+      info.submitId = String(smid);
+      info.homework = true;
+      try {
+        sessionStorage.setItem("hworkid", info.homeworkid);
+        sessionStorage.setItem("stusubmitid", info.submitId);
+      } catch { /* sessionStorage 不可用时不影响接口流程 */ }
+      logLine("info", `已选择作业题目：homeworkid=${info.homeworkid} submitId=${info.submitId}`);
+      return "";
+    } catch (e) {
+      return `读取作业选题失败：${explainError(e)}`;
+    }
+  }
+
+>>>>>>> Stashed changes
   /**
    * spoc4 的入口 URL 只带 tmid/sclassid/tcid，真正的 submitId 由站点再查一次。
    * 历史课堂任务卡没有 tm_subid，所以这里补齐；旧任务卡已有 submitId 时不发请求。
@@ -2328,6 +2475,16 @@ const YZJ_VERSION = "2.0";
   async function ensureTaskIds(info) {
     if (!info || !info.tmid) throw new Error("任务上下文缺少 tmid");
     if (!info.sclassid) throw new Error("没识别到班级 ID（sclassid）");
+<<<<<<< Updated upstream
+=======
+    const taskType = String(info.taskType || "");
+    if (taskType === "1" && !info.homeworkid) {
+      info.homeworkResolveError = await resolveHomeworkContext(info);
+    }
+    // 讨论答疑等教学活动不使用测验的 submitId；作业已在上方按站点选题流程补齐。
+    if (taskType && taskType !== "0" && taskType !== "1" && !info.homeworkid) return info;
+    if (taskType === "1" && !info.homeworkid) return info;
+>>>>>>> Stashed changes
     if (info.homeworkid) {
       if (!info.tcid) throw new Error("没识别到课程 ID（tcid）");
       if (!info.ttid) throw new Error("没识别到教师任务 ID（ttid）");
@@ -2374,6 +2531,12 @@ const YZJ_VERSION = "2.0";
     try {
       if (btn) { btn.disabled = true; btn.textContent = "识别中…"; }
       say(`开始处理：${info.title || info.name}（tmid=${info.tmid}）`);
+<<<<<<< Updated upstream
+=======
+      const taskType = String(info.taskType || "");
+      logLine("info", `任务类型 ttype=${taskType || "-"}`
+        + (taskType ? `（${TEACHING_TASK_TYPE_NAME[taskType] || "未知"}）` : ""));
+>>>>>>> Stashed changes
       // 判题逻辑只保留一份：judgeTask（含题库命中优先、分批、选项校验）
       const judged = await judgeTask(info);
       say("判题完成：" + judged.questions.map((_, i) => `${i + 1}${judged.byNo[i + 1] || "（判不了）"}`).join(" "));
@@ -2415,6 +2578,10 @@ const YZJ_VERSION = "2.0";
     });
     const low = questions.map((_, i) => i + 1)
       .filter((n) => conf[n] !== undefined && conf[n] < CFG.lowConfidence);
+<<<<<<< Updated upstream
+=======
+    const isDiscussion = !!(questions && questions[0] && questions[0].discussion);
+>>>>>>> Stashed changes
     const isHw = !!(questions && questions[0] && questions[0].homework);
     const rows = questions.map((qid, i) => {
       const ans = String(byNo[i + 1] || "");
@@ -2436,17 +2603,31 @@ const YZJ_VERSION = "2.0";
     const box = document.createElement("div");
     box.className = "yzj-mask";
     box.innerHTML = `<div class="yzj-dialog" style="width:460px">
+<<<<<<< Updated upstream
       <h3 style="margin:0 0 6px;font-size:15px">${esc(info.title || info.name)} · AI 判题结果</h3>
+=======
+      <h3 style="margin:0 0 6px;font-size:15px">${esc(info.title || info.name)} · ${isDiscussion ? "AI 讨论答复" : "AI 判题结果"}</h3>
+      ${isDiscussion ? `<div style="background:#eef5ff;border:1px solid #b7d4ff;border-radius:8px;padding:6px 8px;margin-bottom:6px">
+        这是<b>讨论答疑</b>：点下面按钮会直接<b>提交讨论答复</b>，不会写入测验答案。</div>` : ""}
+>>>>>>> Stashed changes
       ${low.length ? `<div style="background:#fff7e6;border:1px solid #ffd591;border-radius:8px;padding:6px 8px;margin-bottom:6px">
         低置信度题号：${low.join("、")}（阈值 ${CFG.lowConfidence}，建议人工看一眼）</div>` : ""}
       ${isHw ? `<div style="background:#fff7e6;border:1px solid #ffd591;border-radius:8px;padding:6px 8px;margin-bottom:6px">
         这是<b>作业/练习</b>：站点没有「只保存不提交」的接口，点下面按钮就等于<b>提交作业</b>。</div>` : ""}
       <div style="max-height:46vh;overflow:auto">${rows}</div>
+<<<<<<< Updated upstream
       ${opts.autoMs ? `<div class="yzj-tip" style="margin-top:8px">无人值守：<b id="yzj-count">${Math.round(opts.autoMs / 1000)}</b> 秒后自动${opts.finalize ? "交卷" : "写入"}（点「取消并停止」可中断）</div>` : ""}
       <div style="margin-top:12px;text-align:right">
         <span class="yzj-btn gray" data-a="cancel">${opts.autoMs ? "取消并停止" : "取消"}</span>
         ${isHw ? "" : '<span class="yzj-btn" data-a="write">写入答案</span>'}
         <span class="yzj-btn red" data-a="writeFinal">${isHw ? "提交作业" : "写入并交卷"}</span>
+=======
+      ${opts.autoMs ? `<div class="yzj-tip" style="margin-top:8px">无人值守：<b id="yzj-count">${Math.round(opts.autoMs / 1000)}</b> 秒后自动${isDiscussion ? "提交讨论答复" : (opts.finalize ? "交卷" : "写入")}（点「取消并停止」可中断）</div>` : ""}
+      <div style="margin-top:12px;text-align:right">
+        <span class="yzj-btn gray" data-a="cancel">${opts.autoMs ? "取消并停止" : "取消"}</span>
+        ${isHw || isDiscussion ? "" : '<span class="yzj-btn" data-a="write">写入答案</span>'}
+        <span class="yzj-btn red" data-a="writeFinal">${isDiscussion ? "提交讨论答复" : (isHw ? "提交作业" : "写入并交卷")}</span>
+>>>>>>> Stashed changes
       </div></div>`;
     document.body.appendChild(box);
     let settled = false;
@@ -2468,7 +2649,11 @@ const YZJ_VERSION = "2.0";
         left -= 1;
         const el = box.querySelector("#yzj-count");
         if (el) el.textContent = String(Math.max(0, left));
+<<<<<<< Updated upstream
         if (left <= 0) finish(opts.finalize ? "writeFinal" : "write");
+=======
+        if (left <= 0) finish(isDiscussion || opts.finalize ? "writeFinal" : "write");
+>>>>>>> Stashed changes
       }, 1000);
     }
     });
@@ -2476,6 +2661,22 @@ const YZJ_VERSION = "2.0";
 
   async function writeAnswers(info, questions, byNo, finalize, keysByNo) {
     try {
+<<<<<<< Updated upstream
+=======
+      if (String(info.taskType || "") === "3") {
+        const w = await writeTask(info, questions, byNo);
+        if (!w || !w.ok) {
+          say("讨论答复未提交。");
+          return { ok: false, written: 0, total: 1, discussion: true };
+        }
+        histAdd({ at: Date.now(), tmid: String(info.tmid), name: info.name, title: info.title,
+                  count: 1, answers: w.answers, keys: keysByNo, tokens: lastUsage,
+                  source: "讨论(提交)", score: null, note: "讨论答复已提交" });
+        say("讨论答复已提交。");
+        toast(`「${info.title || info.name}」讨论答复已提交`, 9000);
+        return { ok: true, written: 1, total: 1, discussion: true };
+      }
+>>>>>>> Stashed changes
       // v1.4.1：作业（含主观题）没有"只保存不提交"的接口，这里就是提交
       if (info.homeworkid) {
         const w = await writeTask(info, questions, byNo);
@@ -2571,7 +2772,25 @@ const YZJ_VERSION = "2.0";
    * 返回 {verdict:"ok"|"skip", kind, reason, ids, questions}
    */
   async function inspectTask(info) {
+<<<<<<< Updated upstream
     await ensureTaskIds(info);
+=======
+    const taskType = String(info.taskType || "");
+    if (taskType === "3") return inspectDiscussionTask(info);
+    await ensureTaskIds(info);
+    if (taskType === "1" && !info.homeworkid) {
+      return {
+        verdict: "skip", kind: "homework",
+        reason: info.homeworkResolveError || "作业任务尚未完成选题，请先在页面选择题目",
+      };
+    }
+    if (taskType && taskType !== "0" && taskType !== "1" && !info.homeworkid) {
+      return {
+        verdict: "skip", kind: "unsupported",
+        reason: `任务类型 ${taskType}（${TEACHING_TASK_TYPE_NAME[taskType] || "未知"}）暂不支持自动作答`,
+      };
+    }
+>>>>>>> Stashed changes
     // 1) 有 homeworkid → 作业页那套接口（v1.4.1：主观题也能答，正文走 subResult）
     if (info.homeworkid) {
       let d = null;
@@ -2611,6 +2830,7 @@ const YZJ_VERSION = "2.0";
       return { verdict: "ok", kind: "homework", homework: true, ids: [q.id], questions: [q], reason: "" };
     }
 
+<<<<<<< Updated upstream
     // 2) 测验：先看服务器上有没有题目（空任务直接跳过，不再重试）
     const ansResp = await api("student/testquiz/v1/getStuTestQuizAnswer", {
       method: "POST", form: true,
@@ -2629,6 +2849,57 @@ const YZJ_VERSION = "2.0";
     // 3) 题型 + 内容规则：全部在调 AI 之前判掉
     let qs = [];
     try { qs = await loadTextQuestions(info, ids); } catch (e) { qs = []; }
+=======
+    // 2) 测验：getStuTestQuizAnswer 只代表“学生已有作答记录”。
+    //    新任务尚未作答时它天然是空数组，不能据此认定试卷没有题目。
+    let ansResp = null;
+    let answerError = null;
+    try {
+      ansResp = await api("student/testquiz/v1/getStuTestQuizAnswer", {
+        method: "POST", form: true,
+        body: { stuClassId: info.sclassid, submitId: info.submitId, tmid: info.tmid },
+      });
+    } catch (e) {
+      answerError = e;
+      logLine("warn", "读已有答题记录失败：" + explainError(e) + "，继续读取试卷题目");
+    }
+    const answerCode = Number(ansResp && (ansResp.code || ansResp.errcode)) || 0;
+    const answerOk = !answerError && (!answerCode || answerCode === 200);
+    const answerWhy = (ansResp && (ansResp.message || ansResp.errmsg)) || "";
+    if (!answerOk && !answerError) {
+      logLine("warn", `读已有答题记录失败（${answerCode} ${answerWhy}），继续读取试卷题目`);
+    }
+    const rows = Array.isArray(ansResp && ansResp.data) ? ansResp.data : [];
+    const answerIds = rows.map((x) => x && x.questionId)
+      .filter((x) => x !== undefined && x !== null && x !== "");
+
+    // getquestionsum 才是试卷的题目清单。先读它，题库未命中的题会继续交给 AI；
+    // 已有作答记录只在题目接口为空时兜底，绝不能拿它判断“空任务”。
+    let qs = [];
+    let paperError = null;
+    try {
+      qs = await fetchPaperQuestions(info);
+    } catch (e) {
+      paperError = e;
+      logLine("warn", "读试卷题目失败：" + explainError(e));
+    }
+    let ids = qs.map((q) => q && q.id)
+      .filter((x) => x !== undefined && x !== null && x !== "");
+    if (ids.length) {
+      qs = qs.filter((q) => q && q.id !== undefined && q.id !== null && q.id !== "");
+    } else {
+      ids = answerIds;
+    }
+    if (!ids.length) {
+      if (paperError) throw new Error(`读不到试卷题目：${explainError(paperError)}`);
+      if (answerError) throw answerError;
+      if (!answerOk) throw new Error(`读题目列表失败（${answerCode} ${answerWhy}）`);
+      return { verdict: "skip", kind: "empty", reason: "服务器上没有题目（空任务）" };
+    }
+    logLine("info", `试卷读取完成：${ids.length} 题；题库未命中会自动继续调用 AI 搜题`);
+
+    // 3) 题型 + 内容规则：全部在调 AI 之前判掉
+>>>>>>> Stashed changes
     const bad = unsupportedTypes(qs);
     if (bad.length) {
       const names = [...new Set(bad.map((q) => q.typeName || Q_TYPE_NAME[q.type] || String(q.type)))].join("/");
@@ -2639,12 +2910,186 @@ const YZJ_VERSION = "2.0";
     return { verdict: "ok", ids, questions: qs, reason: "" };
   }
 
+<<<<<<< Updated upstream
+=======
+
+  /** 讨论答疑任务：读取题干和附件，不复用测验接口。 */
+  function discussionFilesOf(naire) {
+    let files = naire && (naire.naireFiles || naire.naire_files || naire.files);
+    if (typeof files === "string") {
+      try { files = JSON.parse(files); } catch { files = []; }
+    }
+    return Array.isArray(files) ? files : [];
+  }
+
+  async function fetchDiscussionTask(info) {
+    const r = await api(`teacher/taskmodule/getNaireByTmid?tmid=${encodeURIComponent(info.tmid)}`);
+    const code = Number(r && (r.errcode !== undefined ? r.errcode : r.code)) || 0;
+    if (code && code !== 200) {
+      const why = (r && (r.errmsg || r.message)) || "服务器未返回讨论内容";
+      throw new Error(`读讨论任务失败（${code} ${why}）`);
+    }
+    const data = r && r.data;
+    const naires = Array.isArray(data)
+      ? data
+      : (data && Array.isArray(data.naires) ? data.naires
+        : (data && (data.q_desc || data.naireFiles) ? [data] : []));
+    const descParts = [];
+    const images = [];
+    const seen = new Set();
+    const addImage = (src) => {
+      const url = absoluteAssetUrl(src);
+      if (!url || seen.has(url)) return;
+      seen.add(url);
+      images.push(url);
+    };
+    for (const naire of naires) {
+      if (!naire) continue;
+      const rawDesc = String(naire.q_desc || naire.qDesc || naire.desc || "");
+      const text = stripHtml(rawDesc);
+      if (text && !descParts.includes(text)) descParts.push(text);
+      for (const url of extractImageUrls(rawDesc)) addImage(url);
+      for (const file of discussionFilesOf(naire)) {
+        if (!file) continue;
+        addImage(file.finalViewUrl || file.final_view_url || file.url || file.res_url || file.src);
+      }
+    }
+    return {
+      id: "discussion",
+      type: Q_TYPE.SUBJECTIVE,
+      typeName: "讨论/简答",
+      desc: descParts.join("\n"),
+      images,
+      options: [],
+      blanks: 0,
+      discussion: true,
+    };
+  }
+
+  async function inspectDiscussionTask(info) {
+    await ensureTaskIds(info);
+    const q = await fetchDiscussionTask(info);
+    if (!q.desc && !q.images.length) {
+      return { verdict: "skip", kind: "discussion-empty", reason: "讨论任务没有题干或附件" };
+    }
+    const hit = matchSkipRule(questionPlainText(q));
+    if (hit) {
+      return { verdict: "skip", kind: "rule", reason: `命中跳过规则「${hit}」`, ids: [q.id], questions: [q] };
+    }
+    logLine("info", `讨论任务读取完成：${q.desc ? "有题干" : "仅有附件"}，题库未命中会继续调用 AI`);
+    return { verdict: "ok", kind: "discussion", discussion: true, ids: [q.id], questions: [q], reason: "" };
+  }
+
+  /** 讨论答复只接受纯文本，去掉 Markdown/HTML，并按站点输入框限制到 500 字。 */
+  function plainDiscussionAnswer(text) {
+    let s = String(text === undefined || text === null ? "" : text).trim();
+    s = s.replace(/```(?:[\w-]+)?\s*([\s\S]*?)```/g, "$1");
+    s = s.replace(/^```(?:[\w-]+)?\s*/i, "").replace(/\s*```$/i, "");
+    s = s.replace(/<br\s*\/?\s*>/gi, "\n").replace(/<\/p\s*>/gi, "\n").replace(/<[^>]*>/g, " ");
+    s = s.replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&").replace(/&quot;/gi, '"').replace(/&#39;/gi, "'");
+    s = s.replace(/^#{1,6}\s+/gm, "").replace(/^\s*[-*+]\s+/gm, "").replace(/^\s*\d+[.)、]\s+/gm, "");
+    s = s.replace(/\*\*(.*?)\*\*/g, "$1").replace(/__(.*?)__/g, "$1")
+      .replace(/[*_`~]/g, "");
+    s = s.replace(/^\s*(?:答案|作答|答)\s*[:：]\s*/i, "");
+    s = s.replace(/\r\n?/g, "\n").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+    if (!s) return "";
+    const chars = Array.from(s);
+    const sentenceEnd = /[。！？；.!?]$/;
+    if (chars.length > 500) {
+      let head = chars.slice(0, 500).join("");
+      const cut = Math.max(
+        head.lastIndexOf("。"), head.lastIndexOf("！"), head.lastIndexOf("？"),
+        head.lastIndexOf("；"), head.lastIndexOf("\n")
+      );
+      head = cut >= 80 ? head.slice(0, cut + 1).trim() : head.replace(/[，、,：:\s]+$/, "").trim();
+      s = head;
+    }
+    if (!sentenceEnd.test(s)) {
+      if (Array.from(s).length >= 500) s = Array.from(s).slice(0, 499).join("");
+      s += "。";
+    }
+    return s;
+  }
+
+  async function judgeDiscussionTask(info, insp) {
+    loadTaskMeta();
+    const q = insp.questions[0];
+    const keysByNo = {}, sourceByNo = {}, byNo = {};
+    const keys = bankKeys(info, q, 1, null);
+    keysByNo[1] = keys;
+    if (CFG.useBank) {
+      const hit = await bankLookup(keys, null, 1);
+      const text = hit && plainDiscussionAnswer(hit.a);
+      if (text) {
+        byNo[1] = text;
+        sourceByNo[1] = "bank";
+      }
+    }
+    let confidence = null;
+    let why = "";
+    if (!byNo[1]) {
+      const r = await askAI({
+        imageUrls: q.images || [], questions: [q], count: 1,
+        taskName: `${info.name} ${info.title}`, ranges: [[0, 1]],
+      });
+      const a = ((r && r.answers) || [])[0];
+      if (a && a.answer) {
+        const text = plainDiscussionAnswer(a.answer);
+        if (text) {
+          byNo[1] = text;
+          sourceByNo[1] = "ai";
+          confidence = a.confidence === undefined ? null : Number(a.confidence);
+          why = a.why || "";
+        }
+      }
+      if (!byNo[1]) {
+        const lastError = (r && r.lastError) || "";
+        throw new SkipError(lastError ? `模型没给出讨论答复（${lastError}）` : "模型没给出讨论答复",
+                          isFatalAiError(lastError) ? "config" : "unjudgeable");
+      }
+    }
+    await bankNoteMany(keysByNo, [q], info);
+    say(`  讨论答复：${byNo[1].slice(0, 30)}…`);
+    return {
+      discussion: true, questions: [q], byNo,
+      answers: [{ no: 1, answer: byNo[1], confidence, why }],
+      answerText: { 1: byNo[1] }, count: 1, keysByNo, sourceByNo,
+      failedNos: [], missing: [], incomplete: false,
+    };
+  }
+
+  async function submitDiscussion(info, content) {
+    const plain = plainDiscussionAnswer(content);
+    if (!plain) throw new Error("讨论答复为空");
+    const r = await api("teacher/taskmodule/studentOrTeachDiscuss", {
+      method: "POST", form: true,
+      body: {
+        tmid: info.tmid,
+        content: plain,
+        sclassid: info.sclassid,
+        tid: "",
+        naireFileJson: "[]",
+      },
+    });
+    const code = Number(r && (r.errcode !== undefined ? r.errcode : r.code)) || 0;
+    if (code !== 200) {
+      const why = (r && (r.errmsg || r.message)) || "服务器未确认提交";
+      throw new Error(`提交讨论答复失败（${code} ${why}）`);
+    }
+    return r;
+  }
+
+>>>>>>> Stashed changes
   /** 第一步 B：判题（不写任何东西），返回题目与答案 */
   async function judgeTask(info, pre = null) {
     loadTaskMeta();                              // v1.4.7: warm up course/class cache for bank tags
     const insp = pre || await inspectTask(info);
     if (insp.verdict === "skip") throw new SkipError(insp.reason, insp.kind);
     if (insp.homework) return judgeHomework(info, insp);
+<<<<<<< Updated upstream
+=======
+    if (insp.discussion) return judgeDiscussionTask(info, insp);
+>>>>>>> Stashed changes
     const questions = insp.ids;
 
     const qs = insp.questions && insp.questions.length ? insp.questions : null;
@@ -2749,8 +3194,12 @@ const YZJ_VERSION = "2.0";
       say(`题库全部命中（${questions.length} 题），这次不调用 AI`);
     }
 
+<<<<<<< Updated upstream
     // S6 + v1.4.0：文字版按题型校验并归一化（多选 ABD、填空 a#CSG#b）。
     // 单题不合法只跳过该题，不能因为一道脏题把整卷的其他答案一起丢掉。
+=======
+    // S6 + v1.4.0：文字版按题型校验并归一化（多选 ABD、填空 a#CSG#b）；不合法就整卷不写
+>>>>>>> Stashed changes
     if (typedOk) {
       const invalid = [];
       for (let i = 0; i < qs.length; i += 1) {
@@ -2761,6 +3210,7 @@ const YZJ_VERSION = "2.0";
             preserveHtml: sourceByNo[n] === "bank",
           });
         }
+<<<<<<< Updated upstream
         catch (e) {
           invalid.push(e.message);
           delete byNo[n];
@@ -2771,6 +3221,11 @@ const YZJ_VERSION = "2.0";
       if (invalid.length) {
         say(`⚠ 有 ${invalid.length} 题答案格式不合法，已留空这些题，继续写入其余题目`);
       }
+=======
+        catch (e) { invalid.push(e.message); }
+      }
+      if (invalid.length) throw new Error(invalid.slice(0, 5).join("；"));
+>>>>>>> Stashed changes
     } else {
       // 图片版：只认 A~J 的字母（多选就多个字母，最多 4 个，去重），挡住"unknown"这类噪声
       const invalid = [];
@@ -2917,6 +3372,15 @@ const YZJ_VERSION = "2.0";
 
   /** 第二步：写答案 */
   async function writeTask(info, questions, byNo) {
+<<<<<<< Updated upstream
+=======
+    if (String(info.taskType || "") === "3") {
+      const content = plainDiscussionAnswer(byNo && byNo[1]);
+      if (!content) return { ok: 0, skipped: 1, total: 1, answers: byNo || {}, count: 1, discussion: true };
+      await submitDiscussion(info, content);
+      return { ok: 1, skipped: 0, total: 1, answers: { 1: content }, count: 1, discussion: true };
+    }
+>>>>>>> Stashed changes
     // v1.4.1：作业正文只能靠 subResult 落库（提交即生效，没有"只保存"的接口）
     if (info.homeworkid) {
       const ans = byNo[1];
@@ -5469,6 +5933,7 @@ function askConfirm(title, html, yesLabel = "确认交卷") {
     button.disabled = !!disabled;
   }
 
+<<<<<<< Updated upstream
   /**
    * 直接从当前 student-test 页面已经发出的资源请求还原任务上下文。
    * student-test 的 URL 参数是加密的，但页面自己会请求：
@@ -5520,6 +5985,14 @@ function askConfirm(title, html, yesLabel = "确认交卷") {
       };
     }
     return validSaved;
+=======
+  function recentSavedTask() {
+    const saved = GM_getValue("lastTask", null);
+    if (!saved || !saved.tmid) return null;
+    const at = Number(saved.at) || 0;
+    if (!at || Date.now() - at > 30 * 60 * 1000) return null;
+    return saved;
+>>>>>>> Stashed changes
   }
 
   /** 当前页上下文优先，缺失字段再用刚才点击任务卡留下的信息补齐。 */
@@ -5568,7 +6041,14 @@ function askConfirm(title, html, yesLabel = "确认交卷") {
     mask.className = "yzj-mask";
     const rows = choices.map((info, index) => {
       const title = info.title || info.name || "未命名任务";
+<<<<<<< Updated upstream
       const kind = info.homeworkid ? "作业/练习" : (info.courseTask ? "历史课堂任务" : "测验");
+=======
+      const taskType = String(info.taskType || "");
+      const kind = info.homeworkid ? "作业/练习"
+        : (taskType ? (TEACHING_TASK_TYPE_NAME[taskType] || `任务类型 ${taskType}`)
+          : (info.courseTask ? "历史课堂任务" : "测验"));
+>>>>>>> Stashed changes
       const meta = [info.name && info.name !== title ? info.name : "", kind].filter(Boolean).join(" · ");
       return `<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px dashed #e7ebf0">
         <div style="flex:1;min-width:0">
@@ -5659,7 +6139,10 @@ function askConfirm(title, html, yesLabel = "确认交卷") {
       }
       setTaskAnswerButtonState("AI 识别中…", true);
       try {
+<<<<<<< Updated upstream
         if (saved.fromPage) GM_setValue("lastTask", { ...saved, at: Date.now() });
+=======
+>>>>>>> Stashed changes
         await runForTask(saved, null);
       } finally {
         setTaskAnswerButtonState("任务答题", false);
@@ -6502,7 +6985,11 @@ function askConfirm(title, html, yesLabel = "确认交卷") {
     selfCheck, serverAnswered, readScore, submitByApi, submitViaApi, verifyGraded,
     finalizeNow, answerOne, judgeTask, writeTask, collectCurrentTestImages, paintCurrentTestAnswers, runForTask, batchAll,
     scheduleAnswerRefresh, ANSWER_REFRESH_DELAY_MS,
+<<<<<<< Updated upstream
     infoFromCard, infoFromCourseCard, ensureTaskIds, explainError,
+=======
+    infoFromCard, infoFromCourseCard, ensureTaskIds, resolveHomeworkContext, explainError,
+>>>>>>> Stashed changes
     histAll, histAdd, histUpdate, histCsv, lowConfItems, unsupportedTypes, openHistory,
     openSettings,
     openLog, logText, logLine, flushLog,
@@ -6541,5 +7028,11 @@ function askConfirm(title, html, yesLabel = "确认交卷") {
     isHomeworkPage, infoFromHomeworkPage, mergeTaskContext, onTestPage,
     // v1.8.0 资料自动浏览
     materials: MaterialsModule, openMaterials: () => MaterialsModule.openDialog(),
+<<<<<<< Updated upstream
+=======
+    // v2.0.5 讨论答疑
+    fetchDiscussionTask, inspectDiscussionTask, judgeDiscussionTask,
+    submitDiscussion, plainDiscussionAnswer, TEACHING_TASK_TYPE_NAME,
+>>>>>>> Stashed changes
   };
 })();
