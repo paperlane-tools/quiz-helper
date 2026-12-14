@@ -17,6 +17,7 @@ work/
 outputs/
 backups/
 logs/
+tests/.browser/
 
 # User data exports
 yzj-bank-*.json
